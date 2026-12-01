@@ -11,6 +11,7 @@ Covers:
 """
 
 import asyncio
+import json
 import os
 from collections.abc import AsyncGenerator
 from io import BytesIO
@@ -28,6 +29,7 @@ from httpx import ASGITransport, AsyncClient
 from text_mate_backend.models.error_response import ApiErrorException
 from text_mate_backend.services.transcription_service import AUTO_LANGUAGE
 from text_mate_backend.utils.configuration import Configuration
+from text_mate_backend.utils.uploads import BodySizeLimitMiddleware
 
 TEST_ENV = {
     "AUTH_MODE": "none",
@@ -290,9 +292,11 @@ async def test_transcription_route_failure_after_streaming_ends_silently():
 
 @pytest.mark.anyio
 async def test_transcription_route_disconnect_after_streaming_ends_silently():
-    # The client disconnects after the first chunk was delivered: the stream must end
-    # with the partial text — no error, no trailer.
-    transcribe, calls = recording_transcribe(("Teil-",), hang_after=True)
+    # The client disconnects after the first chunk: the route polls before yielding the
+    # SECOND chunk, so the stream must end with only the partial text — no error, no
+    # trailer. Two chunks make this assertion protective: without the disconnect check
+    # the body would contain "Teil-weiter".
+    transcribe, calls = recording_transcribe(("Teil-", "weiter"))
     app = build_app(transcribe)
 
     disconnect_polls = {"n": 0}
@@ -309,5 +313,66 @@ async def test_transcription_route_disconnect_after_streaming_ends_silently():
     assert response.status_code == 200
     assert response.text == "Teil-"
     assert "\x1e" not in response.text
-    # Let the abandoned generator's close settle without errors surfacing.
-    await asyncio.sleep(0.01)
+
+
+# --- BodySizeLimitMiddleware: rejects oversized bodies before multipart spooling ---
+
+
+def _limit_app_with_flag(max_bytes: int, path: str = "/transcription/audio"):
+    state = {"called": False}
+
+    async def downstream(scope: Any, receive: Any, send: Any) -> None:
+        state["called"] = True
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    return BodySizeLimitMiddleware(downstream, max_bytes=max_bytes, path=path), state
+
+
+async def _call_middleware(app: Any, path: str, content_length: bytes) -> list[dict[str, Any]]:
+    sent: list[dict[str, Any]] = []
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request"}
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    scope = {"type": "http", "path": path, "headers": [(b"content-length", content_length)]}
+    await app(scope, receive, send)
+    return sent
+
+
+@pytest.mark.anyio
+async def test_body_size_limit_middleware_rejects_oversized_content_length():
+    app, state = _limit_app_with_flag(max_bytes=1000)
+
+    sent = await _call_middleware(app, "/transcription/audio", b"5000")
+
+    assert state["called"] is False
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    assert start["status"] == 413
+    body = next(m for m in sent if m["type"] == "http.response.body")
+    assert json.loads(body["body"])["errorId"] == "file_too_large"
+
+
+@pytest.mark.anyio
+async def test_body_size_limit_middleware_allows_content_length_within_limit():
+    app, state = _limit_app_with_flag(max_bytes=1000)
+
+    sent = await _call_middleware(app, "/transcription/audio", b"1000")
+
+    assert state["called"] is True
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    assert start["status"] == 200
+
+
+@pytest.mark.anyio
+async def test_body_size_limit_middleware_ignores_other_paths():
+    app, state = _limit_app_with_flag(max_bytes=1000)
+
+    sent = await _call_middleware(app, "/convert/doc", b"99999999")
+
+    assert state["called"] is True
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    assert start["status"] == 200

@@ -22,6 +22,7 @@ from text_mate_backend.routers import (
     user_action_route,
     word_synonym,
 )
+from text_mate_backend.utils.uploads import BodySizeLimitMiddleware, transcription_body_limit_bytes
 
 
 def create_app() -> FastAPI:
@@ -118,6 +119,16 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     logger.debug("CORS configured", origin=config.client_url)
+
+    # Reject oversized transcription uploads before Starlette spools the multipart body
+    # to a temp file — read_upload_limited only bounds the in-memory copy after parsing.
+    # The allowance covers multipart framing overhead; the exact application-level 413
+    # still lives in read_upload_limited.
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=transcription_body_limit_bytes(config.max_upload_bytes),
+        path="/transcription/audio",
+    )
 
     # Binds a per-request request_id into the structlog context so every log line
     # emitted while handling a request carries the same id.
