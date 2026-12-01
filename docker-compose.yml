@@ -30,7 +30,7 @@ services:
             default:
                 aliases: [vllm]
         volumes:
-            - "${HF_CACHE_DIR:-${HOME}/cache/huggingface}:/root/.cache/huggingface"
+            - "${HF_CACHE_DIR:-${HOME}/.cache/huggingface}:/root/.cache/huggingface"
         command: >
             RedHatAI/gemma-4-31B-it-NVFP4
             --port 8000
