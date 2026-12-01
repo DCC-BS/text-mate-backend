@@ -8,6 +8,7 @@ from text_mate_backend.services.document_conversion_service import DocumentConve
 from text_mate_backend.services.fix_service import FixService
 from text_mate_backend.services.simplify_service import SimplifyService
 from text_mate_backend.services.text_analysis_service import TextAnalysisService
+from text_mate_backend.services.transcription_service import TranscriptionService
 from text_mate_backend.services.user_actions_service import UserActionService
 from text_mate_backend.utils.auth import AuthSchema, create_auth_scheme
 from text_mate_backend.utils.auth_settings import AuthSettings
@@ -44,6 +45,11 @@ class Container(containers.DeclarativeContainer):
     )
 
     text_analysis_service: providers.Singleton[TextAnalysisService] = providers.Singleton(TextAnalysisService)
+
+    transcription_service: providers.Singleton[TranscriptionService] = providers.Singleton(
+        TranscriptionService,
+        config=config,
+    )
 
     # Shares the one TextAnalysisService so the readability thread pool stays bounded
     # process-wide and the per-text score cache is warm across endpoints.

@@ -8,3 +8,7 @@ TEXT_ANALYSIS_ERROR = "text_analysis_error"
 FIX_TEXT_ERROR = "fix_text_error"
 DOCUMENT_CONVERSION_ERROR = "document_conversion_error"
 DOCUMENT_CONVERSION_TIMEOUT = "document_conversion_timeout"
+
+FILE_TOO_LARGE = "file_too_large"
+TRANSCRIPTION_FAILED = "transcription_failed"
+TRANSCRIPTION_SERVICE_UNAVAILABLE = "transcription_service_unavailable"
