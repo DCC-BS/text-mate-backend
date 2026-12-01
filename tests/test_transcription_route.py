@@ -329,7 +329,7 @@ def _limit_app_with_flag(max_bytes: int, path: str = "/transcription/audio"):
     return BodySizeLimitMiddleware(downstream, max_bytes=max_bytes, path=path), state
 
 
-async def _call_middleware(app: Any, path: str, content_length: bytes) -> list[dict[str, Any]]:
+async def _call_middleware(app: Any, path: str, content_length: bytes | None = None) -> list[dict[str, Any]]:
     sent: list[dict[str, Any]] = []
 
     async def receive() -> dict[str, Any]:
@@ -338,7 +338,8 @@ async def _call_middleware(app: Any, path: str, content_length: bytes) -> list[d
     async def send(message: dict[str, Any]) -> None:
         sent.append(message)
 
-    scope = {"type": "http", "path": path, "headers": [(b"content-length", content_length)]}
+    headers = [(b"content-length", content_length)] if content_length is not None else []
+    scope = {"type": "http", "path": path, "headers": headers}
     await app(scope, receive, send)
     return sent
 
@@ -347,7 +348,7 @@ async def _call_middleware(app: Any, path: str, content_length: bytes) -> list[d
 async def test_body_size_limit_middleware_rejects_oversized_content_length():
     app, state = _limit_app_with_flag(max_bytes=1000)
 
-    sent = await _call_middleware(app, "/transcription/audio", b"5000")
+    sent = await _call_middleware(app, "/transcription/audio", content_length=b"5000")
 
     assert state["called"] is False
     start = next(m for m in sent if m["type"] == "http.response.start")
@@ -360,11 +361,56 @@ async def test_body_size_limit_middleware_rejects_oversized_content_length():
 async def test_body_size_limit_middleware_allows_content_length_within_limit():
     app, state = _limit_app_with_flag(max_bytes=1000)
 
-    sent = await _call_middleware(app, "/transcription/audio", b"1000")
+    sent = await _call_middleware(app, "/transcription/audio", content_length=b"1000")
 
     assert state["called"] is True
     start = next(m for m in sent if m["type"] == "http.response.start")
     assert start["status"] == 200
+
+
+@pytest.mark.anyio
+async def test_body_size_limit_middleware_rejects_oversized_chunked_body():
+    """No Content-Length header (chunked upload): the limit trips inside receive.
+
+    The middleware counts the streamed bytes as they pass through, so only the first
+    overflowing chunk is consumed — the full body is never spooled to the parser.
+    """
+    chunks = [b"x" * 800, b"x" * 800, b"x" * 800]  # 2400 bytes total vs max 1000
+    delivered = {"n": 0}
+
+    async def upstream_receive() -> dict[str, Any]:
+        if delivered["n"] < len(chunks):
+            delivered["n"] += 1
+            return {
+                "type": "http.request",
+                "body": chunks[delivered["n"] - 1],
+                "more_body": delivered["n"] < len(chunks),
+            }
+        return {"type": "http.disconnect"}
+
+    async def downstream(scope: Any, receive: Any, send: Any) -> None:
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message.get("more_body") is False:
+                await send({"type": "http.response.start", "status": 200, "headers": []})
+                await send({"type": "http.response.body", "body": b"ok"})
+                return
+
+    middleware = BodySizeLimitMiddleware(downstream, max_bytes=1000, path="/transcription/audio")
+    sent: list[dict[str, Any]] = []
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    scope = {"type": "http", "path": "/transcription/audio", "headers": []}
+    await middleware(scope, upstream_receive, send)
+
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    assert start["status"] == 413
+    # only the chunks up to (and including) the first overflowing one were consumed
+    assert delivered["n"] < len(chunks)
 
 
 @pytest.mark.anyio

@@ -20,15 +20,19 @@ def transcription_body_limit_bytes(max_upload_bytes: int) -> int:
     return max_upload_bytes + _MULTIPART_OVERHEAD_BYTES
 
 
+class _BodyTooLarge(Exception):
+    """Internal signal: the streaming body counter exceeded `max_bytes`."""
+
+
 class BodySizeLimitMiddleware:
     """Reject request bodies over `max_bytes` before any parsing happens.
 
     Starlette spools multipart uploads to a temp file while parsing the form, before
     the route handler runs — `read_upload_limited` can only bound the in-memory copy
     after that spooling. This middleware answers 413 from the Content-Length header
-    instead, so an oversized upload never reaches disk. Chunked bodies without a
-    Content-Length header cannot be pre-checked and fall through to
-    `read_upload_limited`'s exact enforcement.
+    when one is declared, and otherwise counts the streamed bytes inside a wrapped
+    `receive`, tripping the limit mid-body so an oversized upload never fully reaches
+    disk. `read_upload_limited` remains the exact application-level enforcement.
     """
 
     def __init__(self, app: Callable[..., Any], *, max_bytes: int, path: str) -> None:
@@ -36,23 +40,61 @@ class BodySizeLimitMiddleware:
         self.max_bytes = max_bytes
         self.path = path
 
+    async def _send_too_large(self, scope: Any, send: Any) -> None:
+        response = JSONResponse(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            content={
+                "errorId": FILE_TOO_LARGE,
+                "status": status.HTTP_413_CONTENT_TOO_LARGE,
+                "debugMessage": f"Request body exceeds the limit of {self.max_bytes} bytes",
+            },
+        )
+        await response(scope, _no_receive, send)
+
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] == "http" and scope.get("path") == self.path:
-            for header_key, header_value in scope.get("headers", []):
-                if header_key == b"content-length" and int(header_value) > self.max_bytes:
-                    response = JSONResponse(
-                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                        content={
-                            "errorId": FILE_TOO_LARGE,
-                            "status": status.HTTP_413_CONTENT_TOO_LARGE,
-                            "debugMessage": (
-                                f"Request body of {int(header_value)} bytes exceeds the limit of {self.max_bytes} bytes"
-                            ),
-                        },
-                    )
-                    await response(scope, receive, send)
-                    return
-        await self.app(scope, receive, send)
+        if scope["type"] != "http" or scope.get("path") != self.path:
+            await self.app(scope, receive, send)
+            return
+
+        # Fast path: reject declared oversized bodies before the app runs at all.
+        for header_key, header_value in scope.get("headers", []):
+            if header_key == b"content-length" and int(header_value) > self.max_bytes:
+                await self._send_too_large(scope, send)
+                return
+
+        # Chunked bodies have no Content-Length header: count the streamed bytes inside
+        # a wrapped receive and trip the limit mid-body, before the parser can spool
+        # the whole upload.
+        received = 0
+        response_started = False
+
+        async def limited_receive() -> Any:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    raise _BodyTooLarge
+            return message
+
+        async def tracking_send(message: Any) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracking_send)
+        except _BodyTooLarge:
+            # The downstream app was still reading the body and had not started its own
+            # response, so the middleware owns the 413 response.
+            if response_started:
+                raise
+            await self._send_too_large(scope, send)
+
+
+async def _no_receive() -> dict[str, str]:
+    raise RuntimeError("BodySizeLimitMiddleware responses do not read the request body")
 
 
 async def read_upload_limited(upload: UploadFile, max_bytes: int) -> bytes:
