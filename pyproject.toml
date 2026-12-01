@@ -8,6 +8,10 @@ dependencies = [
     "dependency-injector>=4.48.3",
     "fastapi-azure-auth>=5.2.0",
     "fastapi[standard]>=0.128.2",
+    # Imported directly by several services (DocumentConversionService, SimplifyService,
+    # TranscriptionService) and the test suite — no longer rely on it arriving transitively
+    # via fastapi[standard]/pydantic-ai.
+    "httpx>=0.28,<1",
     "structlog>=25.5.0",
     "pydantic-ai<2.68.1",
     "pyyaml>=6.0.2",

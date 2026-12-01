@@ -39,6 +39,18 @@ class Configuration(LlmConfig):
         description="The URL for LLM health check API", default="http://localhost:8001/health"
     )
 
+    whisper_url: str = Field(description="The URL for Whisper speech-to-text API", default="http://localhost:50001/v1")
+
+    max_upload_size_mb: float = Field(
+        description="Maximum upload size in MB, enforced on audio transcription uploads",
+        default=50.0,
+        gt=0,
+    )
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return int(self.max_upload_size_mb * 1024 * 1024)
+
     azure_client_id: str = Field(description="The client ID for Azure AD application")
     azure_tenant_id: str = Field(description="The tenant ID for Azure AD application")
     azure_frontend_client_id: str = Field(description="The client ID for Azure AD frontend application")
@@ -81,6 +93,8 @@ class Configuration(LlmConfig):
             docling_poll_interval_seconds=float(os.getenv("DOCLING_POLL_INTERVAL_SECONDS", "1.0")),
             docling_conversion_timeout_seconds=float(os.getenv("DOCLING_CONVERSION_TIMEOUT_SECONDS", "480.0")),
             docling_http_timeout_seconds=float(os.getenv("DOCLING_HTTP_TIMEOUT_SECONDS", "30.0")),
+            whisper_url=os.getenv("WHISPER_URL", "http://localhost:50001/v1"),
+            max_upload_size_mb=float(os.getenv("MAX_UPLOAD_SIZE_MB", "50")),
             image_max_bytes=int(os.getenv("IMAGE_MAX_BYTES", str(10 * 1024 * 1024))),
             image_max_pixels=int(os.getenv("IMAGE_MAX_PIXELS", str(25_000_000))),
             llm_health_check_url=get_env_or_throw("LLM_HEALTH_CHECK_URL"),
@@ -109,6 +123,8 @@ class Configuration(LlmConfig):
             image_max_bytes={self.image_max_bytes},
             image_max_pixels={self.image_max_pixels},
             llm_health_check_url={self.llm_health_check_url},
+            whisper_url={self.whisper_url},
+            max_upload_size_mb={self.max_upload_size_mb},
             azure_client_id={log_secret(self.azure_client_id)},
             azure_tenant_id={log_secret(self.azure_tenant_id)},
             azure_frontend_client_id={log_secret(self.azure_frontend_client_id)},

@@ -30,7 +30,7 @@ services:
             default:
                 aliases: [vllm]
         volumes:
-            - "${HF_CACHE_DIR:-${HOME}/cache/huggingface}:/root/.cache/huggingface"
+            - "${HF_CACHE_DIR:-${HOME}/.cache/huggingface}:/root/.cache/huggingface"
         command: >
             RedHatAI/gemma-4-31B-it-NVFP4
             --port 8000
@@ -68,6 +68,50 @@ services:
         networks:
             default:
                 aliases: [docling]
+
+    # faster-whisper speech-to-text (POST /transcription/audio), reached as
+    # http://whisper:50001/v1 via the network alias. Builds DCC-BS/bentoml-faster-whisper,
+    # which serves the OpenAI-compatible /v1/audio/transcriptions/stream endpoint.
+    # Under rootless Docker the published host port must stay OUTSIDE the kernel
+    # ephemeral range (net.ipv4.ip_local_port_range, usually 32768-60999): such
+    # mappings are recorded but no host listener appears ("connect: connection
+    # refused"). Override WHISPER_API_PORT with a port below 32768 if so.
+    faster_whisper:
+        restart: unless-stopped
+        build:
+            context: https://github.com/DCC-BS/bentoml-faster-whisper.git
+            dockerfile: ./Dockerfile
+            platforms:
+                - linux/amd64
+        container_name: faster-whisper-text-mate
+        ports:
+            - "${WHISPER_API_PORT:-50001}:50001"
+        environment:
+            - HF_TOKEN=${HF_TOKEN:-}
+            - IS_PROD=true
+            - LOG_LEVEL=${LOG_LEVEL:-INFO}
+            # Pass through, so the container can reach HF behind a corporate proxy.
+            - http_proxy
+            - HTTP_PROXY
+            - https_proxy
+            - HTTPS_PROXY
+            - no_proxy
+            - NO_PROXY
+        volumes:
+            - "${HF_CACHE_DIR:-${HOME}/.cache/huggingface}:/root/.cache/huggingface"
+        networks:
+            default:
+                aliases: [whisper]
+        deploy:
+            resources:
+                reservations:
+                    memory: 16g
+                    devices:
+                        # GPU index on the HOST (nvidia-smi numbering); override with
+                        # WHISPER_GPU_ID on multi-GPU hosts (vllm_gemma4 defaults to 1).
+                        - driver: nvidia
+                          device_ids: ["${WHISPER_GPU_ID:-0}"]
+                          capabilities: [gpu]
 
 # Shared with the devcontainer workspaces: their postStartCommand joins this
 # network so containers reach the services by alias (http://vllm:8000,

@@ -18,9 +18,11 @@ from text_mate_backend.routers import (
     sentence_rewrite,
     simplify,
     text_analysis,
+    transcription_route,
     user_action_route,
     word_synonym,
 )
+from text_mate_backend.utils.uploads import BodySizeLimitMiddleware, transcription_body_limit_bytes
 
 
 def create_app() -> FastAPI:
@@ -41,6 +43,7 @@ def create_app() -> FastAPI:
             user_action_route,
             text_analysis,
             simplify,
+            transcription_route,
         ]
     )
     container.check_dependencies()
@@ -57,9 +60,18 @@ def create_app() -> FastAPI:
 
     if config.environment == "development":
         import logfire
+        from logfire.exceptions import LogfireConfigError
 
-        logfire.configure()
-        logfire.instrument_pydantic_ai()
+        # Logfire is a dev-only nice-to-have: an unauthenticated machine (no `logfire
+        # auth`, no LOGFIRE_TOKEN) must still be able to run the API locally.
+        try:
+            logfire.configure()
+            logfire.instrument_pydantic_ai()
+        except LogfireConfigError:
+            logger.warning(
+                "Logfire is not configured, continuing without Logfire telemetry. "
+                "Run 'uv run logfire auth' or set LOGFIRE_TOKEN to enable it."
+            )
 
     service_dependencies: list[ServiceDependency] = [
         {"name": "llm", "health_check_url": config.llm_health_check_url, "api_key": config.llm_api_key},
@@ -79,6 +91,9 @@ def create_app() -> FastAPI:
         if not config.disable_auth:
             await container.azure_service().load_config()
         yield
+
+        # Release the transcription service's HTTP client.
+        await container.transcription_service().aclose()
 
     app = FastAPI(
         title="Text Mate API",
@@ -105,6 +120,16 @@ def create_app() -> FastAPI:
     )
     logger.debug("CORS configured", origin=config.client_url)
 
+    # Reject oversized transcription uploads before Starlette spools the multipart body
+    # to a temp file — read_upload_limited only bounds the in-memory copy after parsing.
+    # The allowance covers multipart framing overhead; the exact application-level 413
+    # still lives in read_upload_limited.
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=transcription_body_limit_bytes(config.max_upload_bytes),
+        path="/transcription/audio",
+    )
+
     # Binds a per-request request_id into the structlog context so every log line
     # emitted while handling a request carries the same id.
     add_logging_middleware(app)
@@ -118,6 +143,7 @@ def create_app() -> FastAPI:
     app.include_router(user_action_route.create_router())
     app.include_router(text_analysis.create_router())
     app.include_router(simplify.create_router())
+    app.include_router(transcription_route.create_router())
     logger.debug("All routers registered")
 
     logger.info("API setup complete")
