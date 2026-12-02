@@ -37,6 +37,50 @@ Strictly follow these output rules:
 """
 
 
+REWRITE_CHARS_PER_TOKEN = 3
+"""Deliberately low characters-per-token estimate, so the budget errs on the generous side.
+
+German averages nearer 4 characters per token with current tokenizers.
+"""
+
+REWRITE_OUTPUT_FACTOR = 3
+"""Output budget as a multiple of the input's estimated tokens.
+
+Plain language runs longer than the source (more sentences, terms explained), but
+not threefold: a rewrite that hits this cap is looping, not simplifying.
+"""
+
+REWRITE_MIN_MAX_TOKENS = 1024
+"""Floor for short inputs and small chunk units, where a factor alone is too tight."""
+
+
+def rewrite_max_tokens(text: str) -> int:
+    """Output token cap for rewriting ``text``.
+
+    Exists to stop a degenerate generation loop. Without a cap the model repeats
+    itself until ``SIMPLIFY_REWRITE_TIMEOUT_SECONDS`` (300s) fires. With the cap it
+    stops after a few seconds, and :meth:`PlainLanguageAgent.rewrite` rejects the
+    truncated output.
+
+    >>> rewrite_max_tokens("kurz")
+    1024
+    >>> rewrite_max_tokens("x" * 9000)
+    9000
+    """
+    return max(REWRITE_MIN_MAX_TOKENS, len(text) // REWRITE_CHARS_PER_TOKEN * REWRITE_OUTPUT_FACTOR)
+
+
+@final
+class RewriteTruncatedError(RuntimeError):
+    """The model hit the output token cap, so the rewrite is incomplete.
+
+    pydantic-ai returns truncated *text* output as if it were complete; it only
+    raises for truncated tool calls or empty output. Shipping half a document would
+    silently drop content, so the truncation is turned into a failed rewrite, which
+    the simplify service counts and resolves like any other.
+    """
+
+
 def to_swiss_orthography(text: str) -> str:
     """Replace ``ß`` with ``ss`` — Swiss German convention, German output only.
 
@@ -114,10 +158,30 @@ class PlainLanguageAgent(BaseAgent[RewriteRequest, str]):
         which vLLM rejects — the request then carries the server's own default, which
         is what the eval's ``--server-default-temperature`` needs in order to compare
         against a baseline that also sets none.
+
+        Output is capped at :func:`rewrite_max_tokens`. This runs the pydantic-ai agent
+        directly rather than through ``BaseAgent.run``, because ``BaseAgent.run``
+        returns only the output text and hides ``finish_reason``.
+
+        Raises:
+            RewriteTruncatedError: the model hit the token cap.
         """
-        output = await self.run(
-            self.build_prompt(request),
+        max_tokens = rewrite_max_tokens(request.text)
+        settings: dict[str, object] = {"max_tokens": max_tokens}
+        if temperature is not None:
+            settings["temperature"] = temperature
+        model_settings = self._extract_model_settings({"model_settings": settings})
+
+        result = await self._agent.run(
+            user_prompt=self.process_prompt(self.build_prompt(request), request),
             deps=request,
-            model_settings={} if temperature is None else {"temperature": temperature},
+            model_settings=model_settings,
         )
+        self._log_result(result)
+        if result.response.finish_reason == "length":
+            raise RewriteTruncatedError(
+                f"Rewrite hit the output cap of {max_tokens} tokens "
+                f"(input {len(request.text)} chars), likely a generation loop"
+            )
+        output = self._postprocess(result.output)
         return to_swiss_orthography(output) if is_german(request.language) else output

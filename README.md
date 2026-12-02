@@ -157,7 +157,11 @@ The application consists of three main services:
 | **Docling** | 5001 | Document conversion service (CPU) |
 
 ### GPU Allocation
-- GPU 1 (`VLLM_GPU_ID`, default `1`): vLLM service for LLM inference.
+- GPUs 0 and 1 (`VLLM_GPU_ID_A`/`VLLM_GPU_ID_B`, defaults `0`/`1`): vLLM service for LLM inference,
+  split across both cards with `--tensor-parallel-size 2` (the 31B model does not
+  fit a single 24 GB card without CPU offload, which is unusably slow). vLLM reserves
+  `VLLM_GPU_MEMORY_UTILIZATION` (default `0.72`) of each card, leaving room on GPU 0
+  for the display and faster-whisper.
   GPU access uses a CDI device name, which works across all supported
   engines: **rootless Docker** (the default this stack targets — the daemon
   reads the host's CDI specs, no group membership needed), **rootful Docker
