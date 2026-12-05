@@ -13,7 +13,7 @@ dependencies = [
     # via fastapi[standard]/pydantic-ai.
     "httpx>=0.28,<1",
     "structlog>=25.5.0",
-    "pydantic-ai<2.68.1",
+    "pydantic-ai<2.77.1",
     "pyyaml>=6.0.2",
     "dcc-backend-common[fastapi]>=0.1.25",
     "fast-langdetect>=1.0.1",
