@@ -27,7 +27,7 @@ GENERIC_SIMPLIFY_INSTRUCTIONS: str = """
 ## Language
 - Answer in the same language as the input text. Never translate the text into another language.
 - Use the wording and spelling conventions that are already present in the input text.
-- Address the reader in the same form the input text uses (formal or informal). Keep that form consistent throughout and never switch between formal and informal.
+- Address the reader in the same form the input text uses (formal or informal). Keep that form consistent throughout and never switch between formal and informal. If the input text does not address the reader directly, use the formal form of address in the input language.
 
 ## Sentences
 - Break long sentences into shorter ones. One thought per sentence.

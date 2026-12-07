@@ -528,9 +528,9 @@ uv run src/text_mate_tools/analyse_rules.py
 **Issue**: Out of memory errors when starting vLLM service
 
 **Solutions**:
-- Ensure GPU has at least 20GB memory
-- Reduce `--gpu-memory-utilization` in docker-compose.yml (default: 0.90)
-- Reduce `--max-model-len` (default: 6000)
+- Ensure two GPUs with at least 24GB memory each are available (the model is split across both with `--tensor-parallel-size 2`)
+- If vLLM fails with "larger than the available KV cache memory", raise `VLLM_GPU_MEMORY_UTILIZATION` (default: 0.72); if another service on GPU 0 (display, faster-whisper) runs out of memory, lower it
+- Reduce `--max-model-len` (default: 32768). Simplify rewrites need prompt plus output cap to fit: going below about 17000 breaks the rewrite of long (up to 10,000 character) texts
 
 ### Hugging Face Token Issues
 

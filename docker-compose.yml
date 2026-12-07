@@ -19,7 +19,7 @@ services:
         #       reservations:
         #         devices:
         #           - driver: nvidia
-        #             device_ids: ["${VLLM_GPU_ID:-1}"]
+        #             device_ids: ["${VLLM_GPU_ID_A:-0}", "${VLLM_GPU_ID_B:-1}"]
         #             capabilities: [gpu]
         devices:
             # GPU indices on the HOST (nvidia-smi numbering). The 31B model does
