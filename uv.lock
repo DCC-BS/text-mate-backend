@@ -2688,7 +2688,7 @@ wheels = [
 
 [[package]]
 name = "text-mate-backend"
-version = "1.9.0"
+version = "1.9.1"
 source = { editable = "." }
 dependencies = [
     { name = "dcc-backend-common", extra = ["fastapi"] },
