@@ -19,7 +19,9 @@ Satzzeichen. Beschränke dich auf den **minimalen** Ausschnitt, der den Verstoss
 3. Gib `rule_name` exakt so an, wie er in der Regeldokumentation steht.
 4. Formuliere `reason` als kurze Beschreibung, **warum** der Textausschnitt gegen die Regel \
 verstösst. Kein Verbesserungsvorschlag hier — der folgt in einem separaten Schritt.
-5. Wenn es keine relevanten Verstösse gibt, gib eine leere Liste zurück.
+5. Prüfe Regeln, die einheitliche Verwendung verlangen (z. B. einheitliche Schreibvariante, festes Genus, feste Reihenfolge der Paarform), über den **ganzen Text** hinweg, nicht nur satzweise: Benennt der Text denselben Sachverhalt, dasselbe Konzept oder denselben Gegenstand an verschiedenen Stellen mit unterschiedlichen Begriffen (Synonym-Wechsel), melde jede abweichende Stelle als Verstoss gegen die einschlägige Konsistenzregel.
+6. Formuliere `reason` terminologisch konsistent: Übernimme die Begriffe der Regel und des Textes wörtlich und benenne denselben Sachverhalt in allen Meldungen mit denselben Begriffen. Ersetze keinen Begriff durch ein Synonym.
+7. Wenn es keine relevanten Verstösse gibt, gib eine leere Liste zurück.
 
 Die Regeln haben follgendes Format:
 ---------------
