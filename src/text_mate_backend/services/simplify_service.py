@@ -96,6 +96,7 @@ from text_mate_backend.readability.detection import MIN_CONFIDENCE, MIN_DETECTIO
 from text_mate_backend.readability.types import ScoreDirection
 from text_mate_backend.services.text_analysis_service import TextAnalysisService
 from text_mate_backend.utils.configuration import Configuration
+from text_mate_backend.utils.simplify_address import AddressForm, detect_address_form, normalize_language
 from text_mate_backend.utils.simplify_chunker import (
     DEFAULT_MIN_UNIT_WORDS,
     DEFAULT_MIN_WORDS,
@@ -288,14 +289,6 @@ def _best_attempt(attempts: Sequence[_Attempt], direction: ScoreDirection) -> _A
     return max(attempts, key=lambda attempt: _rank(attempt, direction))
 
 
-def _normalize_language(code: str | None) -> str | None:
-    """``"DE-CH"`` -> ``"de"``; empty and None stay None."""
-    if not code:
-        return None
-    normalized = code.strip().lower().split("-")[0]
-    return normalized or None
-
-
 def _count_in_target(scores: Iterable[ReadabilityScore | None]) -> int:
     return sum(1 for score in scores if score is not None and score.in_target)
 
@@ -440,7 +433,7 @@ class SimplifyService:
                 # loop and both gates stay switched off.
                 return None, code
 
-        hinted = get_analyzer(_normalize_language(language_hint))
+        hinted = get_analyzer(normalize_language(language_hint))
         if hinted is not None:
             logger.debug("Language detection inconclusive, using client hint", hint=hinted.language)
             return hinted.language, hinted.language
@@ -459,9 +452,10 @@ class SimplifyService:
     ) -> AsyncIterator[SimplifyEvent]:
         language, prompt_language = self.detect(text, language_hint)
         analyzer = get_analyzer(language)
+        address_form = detect_address_form(text, prompt_language)
 
         if analyzer is None:
-            async for event in self._run_unscored(text, prompt_language, state):
+            async for event in self._run_unscored(text, prompt_language, address_form, state):
                 yield event
             return
 
@@ -477,6 +471,7 @@ class SimplifyService:
             mode=mode,
             chars=len(text),
             units=unit_count,
+            address_form=address_form,
             score_before=score_before.score if score_before else None,
         )
 
@@ -492,16 +487,19 @@ class SimplifyService:
         )
 
         if mode == "whole":
-            async for event in self._run_whole(text, analyzer, prompt_language, score_before, state):
+            async for event in self._run_whole(text, analyzer, prompt_language, address_form, score_before, state):
                 yield event
         else:
-            async for event in self._run_chunked(text, source_units, analyzer, prompt_language, score_before, state):
+            async for event in self._run_chunked(
+                text, source_units, analyzer, prompt_language, address_form, score_before, state
+            ):
                 yield event
 
     async def _run_unscored(
         self,
         text: str,
         prompt_language: str | None,
+        address_form: AddressForm | None,
         state: SimplifyRunState,
     ) -> AsyncIterator[SimplifyEvent]:
         """Unsupported language: one rewrite, no scoring, no loop (section 4.1 Stage 0).
@@ -522,7 +520,9 @@ class SimplifyService:
         yield SimplifyProgressEvent(attempt=1, stage="rewriting")
 
         state.attempts = 1
-        rewritten = await self._rewrite(RewriteRequest(text=text, language=prompt_language, attempt=1), state)
+        rewritten = await self._rewrite(
+            RewriteRequest(text=text, language=prompt_language, address_form=address_form, attempt=1), state
+        )
 
         yield self._finish(
             state,
@@ -542,6 +542,7 @@ class SimplifyService:
         text: str,
         analyzer: ReadabilityAnalyzer,
         prompt_language: str | None,
+        address_form: AddressForm | None,
         score_before: ReadabilityScore | None,
         state: SimplifyRunState,
     ) -> AsyncIterator[SimplifyEvent]:
@@ -551,6 +552,7 @@ class SimplifyService:
         request = RewriteRequest(
             text=text,
             language=prompt_language,
+            address_form=address_form,
             score_reference=self._score_reference(analyzer, score_before, prompt_language),
             attempt=1,
         )
@@ -586,7 +588,7 @@ class SimplifyService:
             retried = len(unconverged)
             yield SimplifyProgressEvent(attempt=2, stage="rewriting", units_in_target=pass1_in_target)
             replacements, unconverged = await self._retry_units_once(
-                units, unit_scores, analyzer, prompt_language, state, attempt=2
+                units, unit_scores, analyzer, prompt_language, address_form, state, attempt=2
             )
             fixed = retried - len(unconverged)
             yield SimplifyProgressEvent(
@@ -622,6 +624,7 @@ class SimplifyService:
         units: Sequence[TextUnit],
         analyzer: ReadabilityAnalyzer,
         prompt_language: str | None,
+        address_form: AddressForm | None,
         score_before: ReadabilityScore | None,
         state: SimplifyRunState,
     ) -> AsyncIterator[SimplifyEvent]:
@@ -677,6 +680,7 @@ class SimplifyService:
                         scores_by_index=scores_by_index,
                         analyzer=analyzer,
                         prompt_language=prompt_language,
+                        address_form=address_form,
                         summary=summary,
                         semaphore=semaphore,
                         state=state,
@@ -762,6 +766,7 @@ class SimplifyService:
         scores: Sequence[ReadabilityScore | None],
         analyzer: ReadabilityAnalyzer,
         prompt_language: str | None,
+        address_form: AddressForm | None,
         state: SimplifyRunState,
         *,
         attempt: int,
@@ -796,6 +801,7 @@ class SimplifyService:
                     scores_by_index=scores_by_index,
                     analyzer=analyzer,
                     prompt_language=prompt_language,
+                    address_form=address_form,
                     summary=summary,
                     semaphore=semaphore,
                     state=state,
@@ -824,6 +830,7 @@ class SimplifyService:
         scores_by_index: dict[int, ReadabilityScore | None],
         analyzer: ReadabilityAnalyzer,
         prompt_language: str | None,
+        address_form: AddressForm | None,
         summary: str | None,
         semaphore: asyncio.Semaphore,
         state: SimplifyRunState,
@@ -848,6 +855,7 @@ class SimplifyService:
         request = RewriteRequest(
             text=unit.text,
             language=prompt_language,
+            address_form=address_form,
             score_reference=self._score_reference(
                 analyzer, last.score if last is not None else scores_by_index[unit.index], prompt_language
             ),

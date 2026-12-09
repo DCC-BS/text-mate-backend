@@ -145,6 +145,7 @@ class PlainLanguageAgent(BaseAgent[RewriteRequest, str]):
             previous_attempt=request.previous_attempt,
             passing_examples=request.passing_examples,
             neighbour_context=request.neighbour_context,
+            address_form=request.address_form,
             exemplar_limit=request.exemplar_limit,
         )
 

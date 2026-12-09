@@ -37,6 +37,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from text_mate_backend.utils.easy_language import REWRITE_COMPLETE, SYSTEM_MESSAGE_ES
+from text_mate_backend.utils.simplify_address import AddressForm, normalize_language
 from text_mate_backend.utils.simplify_generic import GENERIC_SIMPLIFY_INSTRUCTIONS, GENERIC_SYSTEM_MESSAGE
 from text_mate_backend.utils.simplify_style import SIMPLIFY_STYLE_DE
 
@@ -218,6 +219,65 @@ def is_german(language: str | None) -> bool:
     if not language:
         return False
     return language.strip().lower().split("-")[0] == GERMAN
+
+
+#: The document-level address instruction per language and detected form. Only
+#: languages with a T–V distinction have an entry; anything else renders nothing,
+#: because there is no pronoun choice to pin down.
+_ADDRESS_INSTRUCTIONS: dict[tuple[str, AddressForm], str] = {
+    ("de", "formal"): (
+        "Der Originaltext spricht die Leserin oder den Leser mit «Sie» an. "
+        "Sprich die Leserin oder den Leser im ganzen Text mit «Sie» an und wechsle nie zu «du»."
+    ),
+    ("de", "informal"): (
+        "Der Originaltext spricht die Leserin oder den Leser mit «du» bzw. «ihr» an. "
+        "Sprich die Leserin oder den Leser im ganzen Text mit «du» bzw. «ihr» an und wechsle nie zu «Sie»."
+    ),
+    ("fr", "formal"): (
+        "The document addresses the reader with «vous». Use «vous» consistently throughout and never switch to «tu»."
+    ),
+    ("fr", "informal"): (
+        "The document addresses the reader with «tu». Use «tu» consistently throughout and never switch to «vous»."
+    ),
+    ("it", "formal"): (
+        "The document addresses the reader with «Lei». Use «Lei» consistently throughout and never switch to «tu»."
+    ),
+    ("it", "informal"): (
+        "The document addresses the reader with «tu». Use «tu» consistently throughout and never switch to «Lei»."
+    ),
+}
+
+
+def render_address_block(form: AddressForm | None, language: str | None = None) -> str:
+    """Render the document-level form-of-address block for CHUNKED rewrites.
+
+    The rules tell the model to mirror the address form of its *input*; a unit that
+    does not address the reader would fall back to the formal form even in a «du»
+    document (``utils/simplify_address.py`` explains why). This block pins the
+    document's single form so every unit rewrites to the same address. Empty when
+    there is nothing to pin: no detected form, or a language without a T–V
+    distinction — the rules' own wording covers those.
+
+    >>> print(render_address_block("formal", "de"))
+    <anrede>
+    Der Originaltext spricht die Leserin oder den Leser mit «Sie» an. Sprich die Leserin oder den Leser im ganzen Text mit «Sie» an und wechsle nie zu «du».
+    </anrede>
+    >>> print(render_address_block("informal", "fr"))
+    <form-of-address>
+    The document addresses the reader with «tu». Use «tu» consistently throughout and never switch to «vous».
+    </form-of-address>
+    >>> render_address_block(None, "de"), render_address_block("formal", "en")
+    ('', '')
+    """
+    if form is None:
+        return ""
+    german = is_german(language)
+    key = "de" if german else normalize_language(language)
+    line = _ADDRESS_INSTRUCTIONS.get((key, form)) if key else None
+    if not line:
+        return ""
+    tag = "anrede" if german else "form-of-address"
+    return _section(f"<{tag}>", line, f"</{tag}>")
 
 
 def _labels(language: str | None) -> _Labels:
@@ -539,6 +599,7 @@ def build_rewrite_prompt(
     previous_attempt: PreviousAttempt | None = None,
     passing_examples: Sequence[PassingExample] = (),
     neighbour_context: NeighbourContext | None = None,
+    address_form: AddressForm | None = None,
     exemplar_limit: int = 2,
 ) -> str:
     """Assemble the full rewrite prompt from whatever data the caller has.
@@ -546,7 +607,7 @@ def build_rewrite_prompt(
     Only ``text`` is required: with no other arguments this produces the single-shot
     prompt, equivalent in structure to ``CLAUDE_TEMPLATE_ES``. Each further argument adds
     exactly one block, in the order score reference → issues → retry → exemplars →
-    neighbour context, before the rules and the closing instruction.
+    neighbour context → form of address, before the rules and the closing instruction.
 
     ``score_reference.label`` is used to label every score in the prompt, so the metric
     name stays consistent across blocks.
@@ -572,6 +633,7 @@ def build_rewrite_prompt(
         render_retry_block(previous_attempt, score_label, language),
         render_passing_examples(passing_examples, score_label, language, exemplar_limit),
         render_neighbour_context(neighbour_context, language),
+        render_address_block(address_form, language),
         labels.prompt_rules_intro,
         REWRITE_COMPLETE if german else "",
         select_rules(language),
