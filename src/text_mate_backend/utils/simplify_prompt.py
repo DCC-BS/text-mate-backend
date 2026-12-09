@@ -152,7 +152,7 @@ _LABELS_DE = _Labels(
     context_only_target="Schreibe AUSSCHLIESSLICH den Text in <schwer-verständlicher-text> um. Gib die Nachbarabsätze nicht aus.",
     prompt_intro="Hier ist ein schwer verständlicher Text, den du vollständig in Einfache Sprache, Sprachniveau B1 bis A2, umschreiben sollst:",
     prompt_rules_intro="Bitte lies den Text sorgfältig durch und schreibe ihn vollständig in Einfache Sprache um.\n\nBeachte dabei folgende Regeln:",
-    prompt_outro="Formuliere den Text jetzt in Einfache Sprache, Sprachniveau B1 bis A2, um. Gib nur den umgeschriebenen Text aus.",
+    prompt_outro="Benenne denselben Sachverhalt im ganzen Text durchgehend mit denselben Begriffen, statt zwischen Synonymen zu wechseln. Formuliere den Text jetzt in Einfache Sprache, Sprachniveau B1 bis A2, um. Gib nur den umgeschriebenen Text aus.",
 )
 
 _LABELS_GENERIC = _Labels(
@@ -174,7 +174,7 @@ _LABELS_GENERIC = _Labels(
     context_only_target="Rewrite ONLY the text inside <hard-to-read-text>. Do not output the neighbouring paragraphs.",
     prompt_intro="Here is a hard-to-read text that you must rewrite completely so that it is easy to read and easy to understand:",
     prompt_rules_intro="Read the text carefully and rewrite all of it.\n\nFollow these rules:",
-    prompt_outro="Now rewrite the text so that it is easy to read. Output only the rewritten text.",
+    prompt_outro="Name the same thing with the same word throughout the text instead of switching between synonyms. Now rewrite the text so that it is easy to read. Output only the rewritten text.",
 )
 
 _ESCALATION_DE: tuple[tuple[str, ...], ...] = (
