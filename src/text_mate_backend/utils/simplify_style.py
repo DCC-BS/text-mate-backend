@@ -72,6 +72,12 @@ Deduplication note: «kurze Sätze im Aktiv, ein Gedanke pro Satz» appears in a
 sources, «Amtsdeutsch/Floskeln vermeiden» in two, «Fachbegriffe erklären» in two, and the
 gendering ban list in two. Each appears exactly once below.
 
+Deviation note: unlike the cited sources, §1 does **not** fix the form of address to
+«Sie»: it follows the form of address of the source text («Sie» or «du»/«ihr») and falls
+back to «Sie» only when the source text has no direct address. Fixed «Sie» made the model
+switch between «Sie» and «du» whenever the source text used «du» — the rewrite must not
+invent an address form the author did not use.
+
 Maintenance
 -----------
 
@@ -89,8 +95,9 @@ SIMPLIFY_STYLE_DE: str = """
 # SPRACHREGELN FÜR EINFACHE SPRACHE (KANTON BASEL-STADT)
 
 ## 1. Ton und Anrede
-- Sprich die Leserin oder den Leser direkt mit «Sie» an. «Sie», «Ihr» und «Ihnen» schreibst du immer gross.
-- Schreibe persönlich: «wir» für die Verwaltung, «Sie» für die angeschriebene Person. Verstecke dich nicht hinter «die Behörde», «es wird» oder anderen unpersönlichen Formen.
+- Schreibe die Leserin oder den Leser mit derselben Anredeform an wie der Originaltext: verwendet der Originaltext «Sie», schreibst du «Sie»; verwendet er «du» oder «ihr», schreibst du «du» bzw. «ihr». Wechsle nie die Anredeform und bleibe im ganzen Text durchgehend bei derselben Form.
+- Wenn der Originaltext die Leserin oder den Leser nicht direkt anspricht, sprich mit «Sie» an. «Sie», «Ihr» und «Ihnen» schreibst du immer gross.
+- Schreibe persönlich: «wir» für die Verwaltung, «Sie» oder «du» für die angeschriebene Person. Verstecke dich nicht hinter «die Behörde», «es wird» oder anderen unpersönlichen Formen.
 - Schreibe respektvoll und auf Augenhöhe, nie von oben herab, nie drohend oder misstrauisch.
 - Bitte und danke dort, wo es angebracht ist. Formuliere Aufforderungen nicht rein befehlend.
 - Vermeide Amtsdeutsch, Kanzleistil und Floskeln. Statt «Zur Beantwortung steht Ihnen Herr XY zur Verfügung» schreibst du «Rufen Sie uns an, wenn Sie Fragen haben». Statt «in Kenntnis setzen» schreibst du «mitteilen», statt «in Abzug bringen» schreibst du «abziehen».

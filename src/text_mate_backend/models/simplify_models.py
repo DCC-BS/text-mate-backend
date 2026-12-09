@@ -27,6 +27,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from text_mate_backend.readability.types import ReadabilityBand
+from text_mate_backend.utils.simplify_address import AddressForm
 from text_mate_backend.utils.simplify_prompt import (
     NeighbourContext,
     ParagraphIssue,
@@ -90,6 +91,11 @@ class RewriteRequest:
 
     text: str
     language: str | None = None
+    #: The whole document's form of address, detected once in
+    #: :meth:`SimplifyService._run` (``utils/simplify_address.py``). Pinned per
+    #: rewrite so a unit that does not address the reader still rewrites to the
+    #: document's form instead of the rules' formal fallback.
+    address_form: AddressForm | None = None
     score_reference: ScoreReference | None = None
     issues: Sequence[ParagraphIssue] = ()
     previous_attempt: PreviousAttempt | None = None

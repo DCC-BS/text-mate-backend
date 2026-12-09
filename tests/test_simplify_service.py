@@ -814,6 +814,81 @@ class TestChunkedMode:
         assert context.document_summary is not None
 
 
+class TestDocumentAddressForm:
+    """The document's address form is detected once and pinned onto every rewrite.
+
+    PR 159 review finding: the rules judge the form of address per rewrite *input*,
+    so in CHUNKED mode a «du» document whose later units happen not to address the
+    reader would come back formal there and reassemble as a «du»/«Sie» mix.
+    """
+
+    def test_a_du_document_pins_informal_address_onto_every_chunk(self, monkeypatch: Any) -> None:
+        analyzer = StubAnalyzer()
+        patch_language(monkeypatch, analyzer)
+        addressed = "Bitte bring deinen Ausweis mit, wir danken dir."
+        unaddressed = "Die Gebuehr betraegt 50 Franken."
+        source = long_document([addressed, unaddressed])
+
+        rewriter = StubRewriter(["Der erste Absatz ist jetzt einfach.", "Der zweite Absatz ist jetzt einfach."])
+        scoring = StubScoring(scores({addressed: -4.0, source.split("\n\n")[1]: -3.0}, default=2.0))
+        service = make_service(rewriter, scoring)
+
+        done = done_of(run_stream(service, source))
+
+        assert len(rewriter.requests) == 2, "both units are outside the target and rewritten once"
+        assert all(request.address_form == "informal" for request in rewriter.requests), (
+            "the unit that never addresses the reader still follows the document's «du»"
+        )
+        assert done.converged is True
+
+    def test_a_sie_document_pins_formal_address_onto_every_chunk(self, monkeypatch: Any) -> None:
+        analyzer = StubAnalyzer()
+        patch_language(monkeypatch, analyzer)
+        addressed = "Wir bitten Sie, Ihren Ausweis bereitzuhalten."
+        unaddressed = "Die Gebuehr betraegt 50 Franken."
+        source = long_document([addressed, unaddressed])
+
+        rewriter = StubRewriter(["Der erste Absatz ist jetzt einfach.", "Der zweite Absatz ist jetzt einfach."])
+        scoring = StubScoring(scores({addressed: -4.0, source.split("\n\n")[1]: -3.0}, default=2.0))
+        service = make_service(rewriter, scoring)
+
+        run_stream(service, source)
+
+        assert len(rewriter.requests) == 2
+        assert all(request.address_form == "formal" for request in rewriter.requests)
+
+    def test_a_document_without_direct_address_leaves_the_form_unset(self, monkeypatch: Any) -> None:
+        """No detected form means no block: the rules' formal fallback governs."""
+        analyzer = StubAnalyzer()
+        patch_language(monkeypatch, analyzer)
+        first = "Die Frist fuer die Beschwerde betraegt dreissig Tage."
+        second = "Die Gebuehr betraegt 50 Franken."
+        source = long_document([first, second])
+
+        rewriter = StubRewriter(["Der erste Absatz ist jetzt einfach.", "Der zweite Absatz ist jetzt einfach."])
+        scoring = StubScoring(scores({first: -4.0, source.split("\n\n")[1]: -3.0}, default=2.0))
+        service = make_service(rewriter, scoring)
+
+        run_stream(service, source)
+
+        assert len(rewriter.requests) == 2
+        assert all(request.address_form is None for request in rewriter.requests)
+
+    def test_whole_mode_pins_the_documents_form_too(self, monkeypatch: Any) -> None:
+        analyzer = StubAnalyzer()
+        patch_language(monkeypatch, analyzer)
+        source = "Wir bitten Sie, das Formular bis zum 30. Juni auszufuellen."
+
+        rewriter = StubRewriter(["Das Formular ist einfach und schnell auszufuellen."])
+        scoring = StubScoring(scores({source: -4.0, "Das Formular ist einfach und schnell auszufuellen.": 2.0}))
+        service = make_service(rewriter, scoring)
+
+        done = done_of(run_stream(service, source))
+
+        assert rewriter.requests[0].address_form == "formal"
+        assert done.converged is True
+
+
 # =============================================================================
 # PROGRESS REPORTING
 #

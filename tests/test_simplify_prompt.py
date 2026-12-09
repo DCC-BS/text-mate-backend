@@ -16,6 +16,7 @@ from text_mate_backend.utils.easy_language import (
     RULES_ES,
     SYSTEM_MESSAGE_ES,
 )
+from text_mate_backend.utils.simplify_address import detect_address_form
 from text_mate_backend.utils.simplify_generic import GENERIC_SIMPLIFY_INSTRUCTIONS, GENERIC_SYSTEM_MESSAGE
 from text_mate_backend.utils.simplify_prompt import (
     MAX_EXAMPLE_CHARS,
@@ -29,6 +30,7 @@ from text_mate_backend.utils.simplify_prompt import (
     build_system_message,
     escalation_instructions,
     is_german,
+    render_address_block,
     render_issue_list,
     render_neighbour_context,
     render_passing_examples,
@@ -421,3 +423,75 @@ class TestBuildRewritePrompt:
         prompt = build_rewrite_prompt("Un texto difícil.", "es")
         assert GENERIC_SIMPLIFY_INSTRUCTIONS in prompt
         assert "<hard-to-read-text>" in prompt
+
+
+class TestDetectAddressForm:
+    """Document-level form-of-address detection feeding the CHUNKED address block."""
+
+    def test_german_formal_wins_on_sie_markers(self) -> None:
+        text = "Wir bitten Sie, das Formular auszufüllen. Danke für Ihre Mithilfe."
+        assert detect_address_form(text, "de") == "formal"
+
+    def test_german_informal_wins_on_du_markers(self) -> None:
+        text = "Bitte bring deinen Ausweis mit. Wir melden uns, sobald wir dich brauchen."
+        assert detect_address_form(text, "de") == "informal"
+
+    def test_a_stray_other_form_does_not_flip_the_dominant_one(self) -> None:
+        text = "Wir bitten Sie um Geduld und danken Ihnen. Ein Beispiel: «Komm du ruhig zuerst nach Hause.»"
+        assert detect_address_form(text, "de") == "formal"
+
+    def test_a_document_without_direct_address_has_no_form(self) -> None:
+        assert detect_address_form("Die Gebühr beträgt 50 Franken.", "de") is None
+
+    def test_locale_suffixes_are_normalized(self) -> None:
+        assert detect_address_form("Wir danken Ihnen für Ihre Geduld.", "DE-CH") == "formal"
+        assert detect_address_form("Apporte ta carte d'identité.", "fr-CH") == "informal"
+
+    def test_french_distinguishes_vous_and_tu(self) -> None:
+        formal = "Nous vous prions de bien vouloir signer le formulaire avec votre signature."
+        informal = "Apporte ta carte et on te contacte dès que possible."
+        assert detect_address_form(formal, "fr") == "formal"
+        assert detect_address_form(informal, "fr") == "informal"
+
+    def test_italian_sees_lei_and_tu_but_not_the_sentence_initial_article(self) -> None:
+        assert detect_address_form("La legge dice che il modulo va firmato.", "it") is None
+        assert detect_address_form("Il modulo è gratuito, Lei deve solo firmarlo.", "it") == "formal"
+        assert detect_address_form("Porta il tuo documento e ti contattiamo.", "it") == "informal"
+
+    def test_languages_without_a_tv_distinction_and_no_language_have_no_form(self) -> None:
+        assert detect_address_form("Please bring your identity card.", "en") is None
+        assert detect_address_form("Wir danken Ihnen.", None) is None
+
+
+class TestAddressBlock:
+    """The document-level block pinning one address form onto CHUNKED rewrites."""
+
+    def test_german_formal_block_pins_sie(self) -> None:
+        block = render_address_block("formal", "de")
+        assert block.startswith("<anrede>\n") and block.endswith("\n</anrede>")
+        assert "mit «Sie» an" in block
+        assert "wechsle nie zu «du»" in block
+
+    def test_german_informal_block_pins_du(self) -> None:
+        block = render_address_block("informal", "de")
+        assert "mit «du» bzw. «ihr» an" in block
+        assert "wechsle nie zu «Sie»" in block
+
+    def test_generic_blocks_use_the_language_pronouns(self) -> None:
+        assert "«vous»" in render_address_block("formal", "fr")
+        assert "never switch to «vous»" in render_address_block("informal", "fr")
+        assert "«Lei»" in render_address_block("formal", "it")
+        assert "never switch to «Lei»" in render_address_block("informal", "it")
+
+    def test_no_form_or_no_tv_distinction_renders_nothing(self) -> None:
+        assert render_address_block(None, "de") == ""
+        assert render_address_block("formal", "en") == ""
+        assert render_address_block("informal", None) == ""
+
+    def test_the_block_is_pinned_in_the_prompt_before_the_rules(self) -> None:
+        prompt = build_rewrite_prompt("Text.", "de", address_form="informal")
+        assert "<anrede>" in prompt
+        assert prompt.index("<anrede>") < prompt.index(SIMPLIFY_STYLE_DE)
+        # Without a detected form there is no block: the rules' own wording governs.
+        assert "<anrede>" not in build_rewrite_prompt("Text.", "de")
+        assert "<form-of-address>" not in build_rewrite_prompt("Text.", "fr")
