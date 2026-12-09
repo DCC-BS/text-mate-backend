@@ -32,6 +32,10 @@ def get_mimetype(path_source: Path) -> str:
         ".pdf": "application/pdf",
         ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".doc": "application/msword",
+        ".ppt": "application/vnd.ms-powerpoint",
+        ".xls": "application/vnd.ms-excel",
+        ".rtf": "application/rtf",
         ".html": "text/html",
         ".adoc": "text/asciidoc",
         ".md": "text/markdown",
@@ -56,6 +60,13 @@ def get_mimetype(path_source: Path) -> str:
         path=str(path_source),
     )
     return mimetypes.get(extension, "invalid")
+
+
+# Legacy binary Office formats (.doc, .ppt, .xls, .rtf). Docling reads them natively,
+# provided LibreOffice is installed in the docling-serve container.
+LEGACY_OFFICE_MIME_TYPES: frozenset[str] = frozenset(
+    {"application/msword", "application/vnd.ms-powerpoint", "application/vnd.ms-excel", "application/rtf"}
+)
 
 
 def validate_mimetype(mimetype: str, logger_context: Mapping[str, Any]) -> None:
@@ -85,6 +96,7 @@ def validate_mimetype(mimetype: str, logger_context: Mapping[str, Any]) -> None:
         )
 
     if mimetype not in [
+        *LEGACY_OFFICE_MIME_TYPES,
         "application/pdf",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
