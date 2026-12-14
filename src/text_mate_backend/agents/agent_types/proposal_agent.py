@@ -15,7 +15,8 @@ wurde ein Verstoss gegen eine Regel gefunden. Deine einzige Aufgabe ist es nun, 
 2. Formuliere `proposal` als konkreten Ersatz für den `source`-Ausschnitt, der die Absicht \
 der Autorin oder des Autors bewahrt und die Regel erfüllt.
 3. Der Vorschlag muss sprachlich und grammatikalisch in den Kontextsatz passen.
-4. Gib ausschliesslich den Vorschlag als reinen Text aus — keine Erklärung, kein Markdown, \
+4. Übernimme die Terminologie des Textes: Verwende für denselben Sachverhalt denselben Begriff wie der Kontextsatz und die Begründung. Benennt der Text etwas bereits, benenne es genau so und führe keine neue Bezeichnung ein; ersetze keinen bestehenden Begriff durch ein Synonym.
+5. Gib ausschliesslich den Vorschlag als reinen Text aus — keine Erklärung, kein Markdown, \
 keine Anführungszeichen, kein Einleitungstext.
 
 ## Regel

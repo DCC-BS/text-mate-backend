@@ -18,8 +18,9 @@ auszugeben, in dem alle Korrekturen angewendet wurden.
 sprachlich passend einzubauen. Falls ein Vorschlag unpassend oder unvollständig erscheint, \
 dürfen die `reason`/`notes` eine leicht angepasste, sinnvollere Formulierung motivieren, \
 die der Absicht des Autors entspricht.
-3. Behalte den übrigen Text unverändert bei — inklusive Formatierung, Absätzen und Satzzeichen.
-4. Gib ausschliesslich den korrigierten Gesamtext aus. Keine Erklärungen, keine Einleitung, \
+3. Übernimme die Begriffe der Vorschläge wörtlich und benenne denselben Sachverhalt im korrigierten Text durchgehend mit derselben Bezeichnung wie im Ausgangstext. Ersetze keinen Begriff durch ein Synonym und wechsle nicht die Terminologie.
+4. Behalte den übrigen Text unverändert bei — inklusive Formatierung, Absätzen und Satzzeichen.
+5. Gib ausschliesslich den korrigierten Gesamtext aus. Keine Erklärungen, keine Einleitung, \
 keinen Schlusskommentar, kein Markdown, keine HTML-Tags.
 
 ## Eingabetext

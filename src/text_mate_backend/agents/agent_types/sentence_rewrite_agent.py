@@ -16,7 +16,8 @@ alternative Formulierungen für einen Satz oder Abschnitt in einem gegebenen Kon
 2. Die Umformulierungen sollen in derselben Sprache wie der Eingabetext sein.
 3. Die Umformulierungen sollen sich vom ursprünglichen Satz unterscheiden.
 4. Die Umformulierungen sollen zum gegebenen Kontext passen.
-5. Formuliere nur den gegebenen Satz um, nicht den gesamten Kontext.
+5. Behalte die Begriffe des Kontexts bei: Benenne denselben Sachverhalt in allen Umformulierungen mit denselben Begriffen wie im Kontext. Wechsle nicht die Bezeichnung und ersetze keinen Begriff durch ein Synonym.
+6. Formuliere nur den gegebenen Satz um, nicht den gesamten Kontext.
 
 Umzuformulierender Satz:
 ---------------

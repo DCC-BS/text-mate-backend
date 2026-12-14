@@ -37,6 +37,8 @@ SYSTEM_MESSAGE_ES: str = (
     "umschreibt. Sei immer wahrheitsgemäss und objektiv. Schreibe nur das, was du sicher aus dem "
     "Text des Benutzers weisst. Arbeite die Texte immer vollständig durch und kürze nicht. "
     "Mache keine Annahmen. Schreibe einfach und klar und immer in deutscher Sprache. "
+    "Benenne denselben Sachverhalt im ganzen Text durchgehend mit denselben Begriffen, "
+    "statt zwischen Synonymen zu wechseln."
 )
 
 

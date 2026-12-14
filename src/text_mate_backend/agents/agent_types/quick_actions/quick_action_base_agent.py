@@ -49,6 +49,8 @@ class QuickActionBaseAgent(BaseAgent):
 
                 {get_language_instruction(ctx.deps.language)}
 
+                Benenne denselben Sachverhalt im Ergebnis durchgehend mit denselben Begriffen wie im Ausgangstext. Ersetze keine Bezeichnung durch ein Synonym und wechsle nicht die Terminologie.
+
                 Halte dich strikt an diese Ausgaberegeln:
                 - Gib nur reinen Text aus, keine HTML-Tags und kein Markdown.
                 - Gib keine Einleitung und keinen Schlusskommentar aus.
