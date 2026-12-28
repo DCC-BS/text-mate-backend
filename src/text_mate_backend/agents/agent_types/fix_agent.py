@@ -18,7 +18,10 @@ auszugeben, in dem alle Korrekturen angewendet wurden.
 sprachlich passend einzubauen. Falls ein Vorschlag unpassend oder unvollständig erscheint, \
 dürfen die `reason`/`notes` eine leicht angepasste, sinnvollere Formulierung motivieren, \
 die der Absicht des Autors entspricht.
-3. Übernimme die Begriffe der Vorschläge wörtlich und benenne denselben Sachverhalt im korrigierten Text durchgehend mit derselben Bezeichnung wie im Ausgangstext. Ersetze keinen Begriff durch ein Synonym und wechsle nicht die Terminologie.
+3. Übernimme die Begriffe der Vorschläge wörtlich; sie haben Vorrang vor den Begriffen des Ausgangstexts \
+(z. B. wird «Meeting» durch «Sitzung» ersetzt, wenn ein Thread das vorschlägt). Für alle Begriffe, die \
+kein Thread ändert, gilt: Benenne denselben Sachverhalt durchgehend mit derselben Bezeichnung wie im \
+Ausgangstext, ersetze sie nicht durch Synonyme und wechsle nicht die Terminologie.
 4. Behalte den übrigen Text unverändert bei — inklusive Formatierung, Absätzen und Satzzeichen.
 5. Gib ausschliesslich den korrigierten Gesamtext aus. Keine Erklärungen, keine Einleitung, \
 keinen Schlusskommentar, kein Markdown, keine HTML-Tags.
